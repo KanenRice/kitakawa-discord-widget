@@ -1,6 +1,6 @@
 # Kitakawa Discord Profile Widget Updater
 
-Automatically rotates 8 paired **Airi** (`1160 × 1200` hero & mini-profile) and **Hina** (`512 × 512` progress thumbnail) manga panels daily at **midnight UTC+8**, while updating an **hour-based milestone progress bar** every hour from **26 November 2026** (`720h` / 30d → `2400h` / 100d → `8760h` / 365d → `12000h` → `17520h` → `24000h`).
+Automatically rotates 16 paired **Airi** (`1160 × 1200` hero & mini-profile) and **Hina** (`512 × 512` progress thumbnail) manga panels daily at **midnight UTC+8**, while updating an **hour-based milestone progress bar** every hour from **26 November 2026** (`720h` / 30d → `2400h` / 100d → `8760h` / 365d → `12000h` → `17520h` → `24000h`).
 
 ---
 

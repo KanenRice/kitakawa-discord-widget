@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       pair_index:
-        description: "Optional: force a specific pair (1-8), leave blank for automatic daily rotation"
+        description: "Optional: force a specific pair (1-16), leave blank for automatic daily rotation"
         required: false
         default: ""
 
