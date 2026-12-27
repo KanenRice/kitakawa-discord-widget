@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Update Discord Game Stats Widget with rotating Airi/Hina panels and day milestone progress."""
+"""Update Discord Game Stats Widget with rotating Airi/Hina panels and hourly milestone progress."""
 
 from __future__ import annotations
 
@@ -10,16 +10,16 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 # ── Customise here ───────────────────────────────────────────────────────────
-START_DATE = date(2026, 11, 29)
 TZ = timezone(timedelta(hours=8))  # UTC+8
-MILESTONES = [30, 100, 365, 500, 730, 1000]
+START_DT = datetime(2026, 11, 26, 0, 0, tzinfo=TZ)
+DAY_MILESTONES = [30, 100, 365, 500, 730, 1000]  # converted to hours (* 24)
 COUNTER_TITLE = "݁ ˖Ი𐑼⋆"
-# Optional description (only shown if Description is toggled ON in the editor)
-DESC_TEMPLATE = "11.29 · day {days}"
+# Sent as counter_desc (unused unless Description is bound to counter_desc in the portal)
+DESC_TEMPLATE = "{days}d · 11.26"
 # ─────────────────────────────────────────────────────────────────────────────
 
 ROOT = Path(__file__).resolve().parent
@@ -43,14 +43,16 @@ def to_monospace(text: str) -> str:
     return "".join(out)
 
 
-def next_milestone(days: int) -> int:
-    """Return the active milestone target (sits full on the milestone day itself)."""
-    for m in MILESTONES:
-        if days <= m:
+def next_hour_milestone(hours: int) -> int:
+    """Return the active milestone target in hours (30d=720h, 100d=2400h, 365d=8760h, ...)."""
+    hour_milestones = [d * 24 for d in DAY_MILESTONES]
+    for m in hour_milestones:
+        if hours <= m:
             return m
-    # Beyond the preset list, step yearly by 365 days
-    extra_years = ((days - MILESTONES[-1]) // 365) + 1
-    return MILESTONES[-1] + extra_years * 365
+    # Beyond the preset list, step yearly by 365 days (8760 hours)
+    year_hours = 365 * 24
+    extra_years = ((hours - hour_milestones[-1]) // year_hours) + 1
+    return hour_milestones[-1] + extra_years * year_hours
 
 
 def discover_pairs() -> list[tuple[Path, Path]]:
@@ -71,12 +73,14 @@ def resolve_asset_base_url() -> str:
     ref = os.getenv("GITHUB_REF_NAME", "main").strip() or "main"
     if repo:
         return f"https://raw.githubusercontent.com/{repo}/{ref}"
-    return "https://raw.githubusercontent.com/YOUR_USERNAME/kitakawa-discord-widget/main"
+    return "https://raw.githubusercontent.com/KanenRice/kitakawa-discord-widget/main"
 
 
-def build_payload(today: date, pair_override: int | None = None) -> tuple[dict, int, int, int]:
-    days = max(0, (today - START_DATE).days)
-    target = next_milestone(days)
+def build_payload(now: datetime, pair_override: int | None = None) -> tuple[dict, int, int, int, int]:
+    elapsed_sec = max(0.0, (now - START_DT).total_seconds())
+    total_hours = int(elapsed_sec // 3600)
+    days = total_hours // 24
+    target_hours = next_hour_milestone(total_hours)
     pairs = discover_pairs()
 
     if pair_override is not None:
@@ -84,6 +88,7 @@ def build_payload(today: date, pair_override: int | None = None) -> tuple[dict, 
             raise SystemExit(f"pair_override must be between 1 and {len(pairs)} (got {pair_override}).")
         pair_idx = pair_override - 1
     else:
+        # Still rotates once per day at midnight UTC+8
         pair_idx = days % len(pairs)
 
     hero_path, thumb_path = pairs[pair_idx]
@@ -92,8 +97,8 @@ def build_payload(today: date, pair_override: int | None = None) -> tuple[dict, 
     thumb_url = f"{base_url}/assets/thumb/{urllib.parse.quote(thumb_path.name)}"
 
     title = os.getenv("COUNTER_TITLE", COUNTER_TITLE)
-    desc = to_monospace(DESC_TEMPLATE.format(days=days, target=target))
-    activity_stat = to_monospace(f"day {days}")
+    desc = to_monospace(DESC_TEMPLATE.format(days=days, hours=total_hours, target_hours=target_hours))
+    activity_stat = to_monospace(f"{days}d")
 
     payload: dict = {
         "data": {
@@ -101,8 +106,8 @@ def build_payload(today: date, pair_override: int | None = None) -> tuple[dict, 
                 {"type": 1, "name": "counter_title", "value": title},
                 {"type": 1, "name": "counter_desc", "value": desc},
                 {"type": 1, "name": "activity_stat", "value": activity_stat},
-                {"type": 2, "name": "progress_current", "value": days},
-                {"type": 2, "name": "progress_max", "value": target},
+                {"type": 2, "name": "progress_current", "value": total_hours},
+                {"type": 2, "name": "progress_max", "value": target_hours},
                 {"type": 3, "name": "hero_image", "value": {"url": hero_url}},
                 {"type": 3, "name": "thumb_image", "value": {"url": thumb_url}},
             ]
@@ -113,7 +118,7 @@ def build_payload(today: date, pair_override: int | None = None) -> tuple[dict, 
     if username:
         payload["username"] = username
 
-    return payload, days, target, pair_idx + 1
+    return payload, days, total_hours, target_hours, pair_idx + 1
 
 
 def resolve_provider_user_id(token: str, app_id: str, user_id: str) -> str:
@@ -181,15 +186,25 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Update Discord profile widget via Application Identity Profile API.")
     parser.add_argument("--dry-run", action="store_true", help="Print payload without calling Discord.")
     parser.add_argument("--pair", type=int, default=None, help="Force a 1-based panel pair index (e.g. 1..8).")
-    parser.add_argument("--date", type=str, default=None, help="Override today's date (YYYY-MM-DD) for testing.")
+    parser.add_argument(
+        "--now",
+        type=str,
+        default=None,
+        help="Override current UTC+8 timestamp (YYYY-MM-DDTHH:MM) for testing.",
+    )
     args = parser.parse_args()
 
-    today = date.fromisoformat(args.date) if args.date else datetime.now(TZ).date()
+    if args.now:
+        parsed = datetime.fromisoformat(args.now)
+        now = parsed.replace(tzinfo=TZ) if parsed.tzinfo is None else parsed.astimezone(TZ)
+    else:
+        now = datetime.now(TZ)
+
     env_pair = os.getenv("PAIR_INDEX", "").strip()
     pair_override = args.pair if args.pair is not None else (int(env_pair) if env_pair else None)
 
-    payload, days, target, pair_num = build_payload(today, pair_override)
-    print(f"Date (UTC+8): {today.isoformat()} | Progress: {days}/{target} | Pair: #{pair_num:02d}")
+    payload, days, hours, target_hours, pair_num = build_payload(now, pair_override)
+    print(f"Time (UTC+8): {now.strftime('%Y-%m-%d %H:%M')} | Day {days} | Progress: {hours}/{target_hours}h | Pair: #{pair_num:02d}")
 
     if args.dry_run:
         print(json.dumps(payload, indent=2, ensure_ascii=False))

@@ -2,8 +2,8 @@ name: Update Discord Widget
 
 on:
   schedule:
-    # Midnight UTC+8 = 16:00 UTC every day
-    - cron: "0 16 * * *"
+    # Runs every hour to tick the hour-based milestone bar (panels still rotate daily at midnight UTC+8)
+    - cron: "0 * * * *"
   workflow_dispatch:
     inputs:
       pair_index:
