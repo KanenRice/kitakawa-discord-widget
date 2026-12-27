@@ -1,9 +1,8 @@
 name: Update Discord Widget
 
 on:
-  schedule:
-    # Runs every hour to tick the hour-based milestone bar (panels still rotate daily at midnight UTC+8)
-    - cron: "0 * * * *"
+  # Scheduled hourly updates now run on Cloudflare Workers (worker.js).
+  # Keep workflow_dispatch as a manual fallback trigger.
   workflow_dispatch:
     inputs:
       pair_index:
