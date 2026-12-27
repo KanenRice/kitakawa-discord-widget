@@ -77,7 +77,7 @@ def resolve_asset_base_url() -> str:
     return "https://raw.githubusercontent.com/KanenRice/kitakawa-discord-widget/main"
 
 
-def pick_daily_pair_index(days: int, count: int, seed_salt: int = 20261126) -> int:
+def pick_daily_pair_index(days: int, count: int, seed_salt: int = 20261134) -> int:
     """Shuffle-bag (Fisher-Yates per cycle) with a cross-cycle novelty guard.
 
     Deterministic per day so hourly runs stay consistent all day, shows every
