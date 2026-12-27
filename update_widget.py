@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import random
 import sys
 import urllib.error
 import urllib.parse
@@ -76,6 +77,42 @@ def resolve_asset_base_url() -> str:
     return "https://raw.githubusercontent.com/KanenRice/kitakawa-discord-widget/main"
 
 
+def pick_daily_pair_index(days: int, count: int, seed_salt: int = 20261126) -> int:
+    """Shuffle-bag (Fisher-Yates per cycle) with a cross-cycle novelty guard.
+
+    Deterministic per day so hourly runs stay consistent all day, shows every
+    pair once per cycle in a fresh order, and avoids repeats across cycle edges.
+    """
+    if count <= 1:
+        return 0
+
+    cycle, pos = divmod(days, count)
+    prev_tail: list[int] = []
+    bag: list[int] = []
+    for c in range(cycle + 1):
+        bag = list(range(count))
+        rng = random.Random(seed_salt + c * 7919)
+        rng.shuffle(bag)
+        if prev_tail and count >= 4:
+            # Ensure bag[0] isn't in the last 2 days of the previous cycle
+            if bag[0] in prev_tail:
+                for j in range(2, count):
+                    if bag[j] not in prev_tail:
+                        bag[0], bag[j] = bag[j], bag[0]
+                        break
+            # Also ensure bag[1] isn't the very last day of the previous cycle
+            if bag[1] == prev_tail[-1]:
+                for j in range(2, count):
+                    if bag[j] != prev_tail[-1]:
+                        bag[1], bag[j] = bag[j], bag[1]
+                        break
+        elif prev_tail and bag[0] == prev_tail[-1]:
+            bag[0], bag[1] = bag[1], bag[0]
+        prev_tail = bag[-2:]
+
+    return bag[pos]
+
+
 def build_payload(now: datetime, pair_override: int | None = None) -> tuple[dict, int, int, int, int]:
     elapsed_sec = max(0.0, (now - START_DT).total_seconds())
     total_hours = int(elapsed_sec // 3600)
@@ -88,8 +125,7 @@ def build_payload(now: datetime, pair_override: int | None = None) -> tuple[dict
             raise SystemExit(f"pair_override must be between 1 and {len(pairs)} (got {pair_override}).")
         pair_idx = pair_override - 1
     else:
-        # Still rotates once per day at midnight UTC+8
-        pair_idx = days % len(pairs)
+        pair_idx = pick_daily_pair_index(days, len(pairs))
 
     hero_path, thumb_path = pairs[pair_idx]
     base_url = resolve_asset_base_url()
