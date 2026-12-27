@@ -116,11 +116,43 @@ def build_payload(today: date, pair_override: int | None = None) -> tuple[dict, 
     return payload, days, target, pair_idx + 1
 
 
+def resolve_provider_user_id(token: str, app_id: str, user_id: str) -> str:
+    """Use PROVIDER_USER_ID if set; otherwise auto-discover the existing identity via Discord API."""
+    explicit = os.getenv("PROVIDER_USER_ID", "").strip()
+    if explicit:
+        return explicit
+
+    lookup_url = f"https://discord.com/api/v10/users/{user_id}/application-identities/{app_id}"
+    req = urllib.request.Request(
+        lookup_url,
+        method="GET",
+        headers={
+            "Authorization": f"Bot {token}",
+            "User-Agent": "kitakawa-discord-widget/1.0",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            raw = json.loads(resp.read().decode("utf-8"))
+        identities = raw.get("identities", raw) if isinstance(raw, dict) else raw
+        if isinstance(identities, list):
+            for ident in identities:
+                pid = ident.get("provider_issued_user_id") if isinstance(ident, dict) else None
+                if pid:
+                    print("Auto-discovered existing provider_issued_user_id.")
+                    return str(pid)
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        print(f"Identity lookup returned HTTP {exc.code} ({detail}); falling back to user_id.")
+
+    return user_id
+
+
 def push_profile(payload: dict) -> int:
     token = os.environ["DISCORD_BOT_TOKEN"].strip()
     app_id = os.environ["DISCORD_APP_ID"].strip()
     user_id = os.environ["DISCORD_USER_ID"].strip()
-    provider_user_id = os.getenv("PROVIDER_USER_ID", "").strip() or user_id
+    provider_user_id = resolve_provider_user_id(token, app_id, user_id)
 
     url = (
         f"https://discord.com/api/v10/applications/{app_id}"
