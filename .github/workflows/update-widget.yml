@@ -1,0 +1,33 @@
+name: Update Discord Widget
+
+on:
+  schedule:
+    # Midnight UTC+8 = 16:00 UTC every day
+    - cron: "0 16 * * *"
+  workflow_dispatch:
+    inputs:
+      pair_index:
+        description: "Optional: force a specific pair (1-8), leave blank for automatic daily rotation"
+        required: false
+        default: ""
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Push updated widget data to Discord
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_APP_ID: ${{ secrets.DISCORD_APP_ID }}
+          DISCORD_USER_ID: ${{ secrets.DISCORD_USER_ID }}
+          PROVIDER_USER_ID: ${{ secrets.PROVIDER_USER_ID }}
+          PAIR_INDEX: ${{ github.event.inputs.pair_index }}
+        run: python update_widget.py
